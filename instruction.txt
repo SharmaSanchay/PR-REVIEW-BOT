@@ -1,0 +1,45 @@
+npx smee-client --url https://smee.io/bNKAT0dqZ9FGhTZY --target http://localhost:3000/webhooks/github
+
+
+***Github Endpoint for fetching the data*** 
+Endpoint	What we get
+GET /repos/{owner}/{repo}/pulls/{pull_number}	PR metadata
+GET /repos/{owner}/{repo}/pulls/{pull_number}/files	Changed files
+GET /repos/{owner}/{repo}/pulls/{pull_number} with diff media type	Code diff
+
+
+
+structure for pull request changes 
+
+const result = {
+  filename: "taxcalculate.js",
+
+  changes: {
+    added: [
+      {
+        lineNumber: 11,
+        content: "const total = price + tax;"
+      },
+      {
+        lineNumber: 12,
+        content: "return total;"
+      }
+    ],
+
+    deleted: [
+      {
+        lineNumber: 11,
+        content: "return price - tax;"
+      }
+    ]
+  },
+
+  context: {
+    startLine: 10,
+    endLine: 13,
+    content: [
+      "function calculateTotal(price, tax) {",
+      "..."
+    ]
+  }
+};
