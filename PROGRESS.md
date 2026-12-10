@@ -19,6 +19,8 @@ A GitHub App + Express server that will receive pull request events, fetch the P
 | Fetching PR metadata + changed files | ✅ Done (tested via script) |
 | Wiring webhook → fetch PR data | ✅ Done (runs in background after a 202 reply) |
 | Code cleanup / refactor | ✅ Done (2026-12-10, see section 7) |
+| Tooling: ESLint, Prettier, `node:test`, GitHub Actions CI | ✅ Done (2026-12-10) |
+| Structured logging (pino), request IDs, graceful shutdown | ✅ Done (2026-12-10, see section 3.8) |
 | Parsing patches into added / deleted / context lines | ⏳ Planned (target shape designed) |
 | AI review generation | ⏳ Not started |
 | Posting review comments back to GitHub | ⏳ Not started |
@@ -105,6 +107,15 @@ PR-REVIEW-BOT/
 ### 3.7 Utils (`src/utils/index.js`)
 `SUPPORTED_PR_ACTIONS = new Set(["opened", "synchronize", "reopened"])`.
 
+### 3.8 Logging (`src/utils/logger.js`, `src/middleware/requestLogger.js`)
+- pino writes JSON logs (`service`, `env`, ISO `time`) in production and readable output in development (`LOG_PRETTY`).
+- Tokens, private keys, secrets, `authorization` and webhook signature headers are redacted.
+- Errors are logged with message, stack, status and request line. Octokit response bodies and headers are dropped.
+- Each request gets an ID: GitHub's `x-github-delivery` for webhooks, otherwise a safe `x-request-id` or a new UUID. It is returned as the `x-request-id` header and attached to every log line for that delivery, including the background PR processing.
+- `/health` is not logged. 4xx responses log at `warn`, 5xx at `error`.
+- `server.js` shuts down gracefully on SIGTERM/SIGINT (10 s limit) and logs `fatal` on uncaught exceptions or unhandled rejections before exiting.
+- The CLI scripts in `src/scripts/` still print with `console`, since their output is meant for a person.
+
 ---
 
 ## 4. Configuration (`.env`)
@@ -116,6 +127,8 @@ PR-REVIEW-BOT/
 | `GITHUB_APP_ID` | The GitHub App's ID |
 | `GITHUB_WEBHOOK_SECRET` | Secret set on the GitHub App's webhook |
 | `GITHUB_PRIVATE_KEY` | Path to the App's `.pem` private key |
+| `LOG_LEVEL` | `fatal`, `error`, `warn`, `info` (default), `debug`, `trace` or `silent` |
+| `LOG_PRETTY` | `true` / `false`; defaults to `true` only when `NODE_ENV=development` |
 
 `.env` and `*.pem` are git-ignored. Never commit them.
 
@@ -132,6 +145,10 @@ npm start        # or: npm run dev  (auto-restart with nodemon)
 
 # 2. Forward GitHub webhooks to localhost (separate terminal)
 npx smee-client --url https://smee.io/<your-channel> --target http://localhost:3000/webhooks/github
+
+# Lint, format check and tests (same as CI)
+npm run check
+npm run test:coverage
 
 # 3. Test GitHub App authentication
 npm run test:auth -- <installationId>
@@ -187,13 +204,11 @@ Target shape for parsed per-file changes (next step):
 
 Checked by hand: `/health`, 404, missing signature (401), wrong signature (401), valid signature (202), invalid JSON (400), and the usage and validation errors in the test scripts.
 
-Still open: the project folder is not a git repository yet.
 
 ---
 
 ## 8. Next steps
 
-1. `git init` and make a first commit (`.gitignore` already excludes secrets).
-2. Write a patch parser that turns each file's `patch` into the added / deleted / context structure above.
-3. Send the parsed changes to an LLM for review.
-4. Post the results back with the Pull Request Reviews API (`pulls.createReview` with line comments).
+1. Write a patch parser that turns each file's `patch` into the added / deleted / context structure above.
+2. Send the parsed changes to an LLM for review.
+3. Post the results back with the Pull Request Reviews API (`pulls.createReview` with line comments).

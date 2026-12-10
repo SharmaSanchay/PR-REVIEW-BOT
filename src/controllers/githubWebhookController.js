@@ -9,13 +9,10 @@ const parsePayload = (rawBody) => {
   }
 };
 
-const handlePullRequest = async (payload, deliveryId) => {
-  const { action, pull_request: pr, repository, installation } = payload;
+const handlePullRequest = async (payload, log) => {
+  const { pull_request: pr, repository, installation } = payload;
 
-  console.log(
-    `[${deliveryId}] pull_request.${action} #${pr.number} on ${repository.full_name} ` +
-      `(head ${pr.head.sha.slice(0, 7)}, base ${pr.base.sha.slice(0, 7)})`,
-  );
+  log.info({ headSha: pr.head.sha, baseSha: pr.base.sha }, "Processing pull request");
 
   const { changedFiles } = await fetchPullRequestData({
     installationId: installation.id,
@@ -24,13 +21,12 @@ const handlePullRequest = async (payload, deliveryId) => {
     pullNumber: pr.number,
   });
 
-  console.log(`[${deliveryId}] Fetched ${changedFiles.length} changed file(s)`);
+  log.info({ changedFiles: changedFiles.length }, "Fetched pull request files");
   // Next: parse patches -> AI review -> post review comments.
 };
 
 const handleGithubWebhook = (req, res) => {
   const event = req.headers["x-github-event"];
-  const deliveryId = req.headers["x-github-delivery"];
   const payload = parsePayload(req.body);
 
   if (!payload) {
@@ -41,8 +37,17 @@ const handleGithubWebhook = (req, res) => {
   res.status(202).json({ success: true, message: "Webhook received" });
 
   if (event === "pull_request" && SUPPORTED_PR_ACTIONS.has(payload.action)) {
-    handlePullRequest(payload, deliveryId).catch((error) => {
-      console.error(`[${deliveryId}] Failed to process pull request:`, error.status || "", error.message);
+    // req.log already carries the request ID (the GitHub delivery ID).
+    const log = req.log.child({
+      event,
+      action: payload.action,
+      repo: payload.repository?.full_name,
+      pr: payload.pull_request?.number,
+      installationId: payload.installation?.id,
+    });
+
+    handlePullRequest(payload, log).catch((err) => {
+      log.error({ err }, "Failed to process pull request");
     });
   }
 };

@@ -68,3 +68,24 @@ test("signed pull_request with an unsupported action returns 202 without process
   });
   assert.equal(res.status, 202);
 });
+
+test("uses the GitHub delivery ID as the request ID", async () => {
+  const body = JSON.stringify({});
+  const res = await postWebhook(body, { "x-hub-signature-256": sign(body), "x-github-delivery": "abc-123" });
+  assert.equal(res.headers.get("x-request-id"), "abc-123");
+});
+
+for (const [label, value] of [
+  ["spaces and markup", "bad id <script>"],
+  ["an over-long value", "a".repeat(129)],
+]) {
+  test(`ignores an unsafe request ID (${label}) and generates a UUID`, async () => {
+    const res = await fetch(`${baseUrl}/health`, { headers: { "x-request-id": value } });
+    assert.match(res.headers.get("x-request-id"), /^[0-9a-f-]{36}$/);
+  });
+}
+
+test("does not expose the x-powered-by header", async () => {
+  const res = await fetch(`${baseUrl}/health`);
+  assert.equal(res.headers.get("x-powered-by"), null);
+});

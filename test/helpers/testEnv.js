@@ -15,6 +15,8 @@ process.env.GITHUB_APP_ID = "12345";
 process.env.GITHUB_WEBHOOK_SECRET = WEBHOOK_SECRET;
 process.env.GITHUB_PRIVATE_KEY = keyPath;
 process.env.NODE_ENV = "test";
+process.env.LOG_LEVEL = process.env.LOG_LEVEL || "silent";
+process.env.LOG_PRETTY = "false";
 
 const sign = (body) => "sha256=" + crypto.createHmac("sha256", WEBHOOK_SECRET).update(body).digest("hex");
 
